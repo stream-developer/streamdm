@@ -2,6 +2,24 @@
 const api = typeof browser !== 'undefined' ? browser : chrome;
 const $ = (id) => document.getElementById(id);
 
+function isYouTubeVideoUrl(rawUrl = '') {
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    if (host === 'youtu.be') return u.pathname.length > 1;
+    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
+      return (
+        u.pathname === '/watch' ||
+        u.pathname.startsWith('/shorts/') ||
+        u.pathname.startsWith('/live/')
+      );
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 function formatMeta(item) {
   const parts = [item.type.toUpperCase()];
   if (item.size > 0) {
@@ -44,7 +62,47 @@ async function init() {
   if (!activeTab) return;
 
   const resp = await api.runtime.sendMessage({ type: 'GET_FRAME_MEDIA', tabId: activeTab.id });
-  const items = (resp && resp.items) || [];
+  const detectedItems = (resp && resp.items) || [];
+  const items = isYouTubeVideoUrl(activeTab.url || '')
+    ? [
+        {
+          url: activeTab.url,
+          label: 'Mejor calidad (MP4)',
+          qualityHeight: 0,
+          type: 'ytdlp',
+          pageTitle: (activeTab.title || 'youtube_video').replace(/\s*-\s*YouTube$/i, ''),
+          size: 0,
+          bandwidth: 0,
+        },
+        {
+          url: activeTab.url,
+          label: '1080p Full HD',
+          qualityHeight: 1080,
+          type: 'ytdlp',
+          pageTitle: (activeTab.title || 'youtube_video').replace(/\s*-\s*YouTube$/i, ''),
+          size: 0,
+          bandwidth: 0,
+        },
+        {
+          url: activeTab.url,
+          label: '720p HD',
+          qualityHeight: 720,
+          type: 'ytdlp',
+          pageTitle: (activeTab.title || 'youtube_video').replace(/\s*-\s*YouTube$/i, ''),
+          size: 0,
+          bandwidth: 0,
+        },
+        {
+          url: activeTab.url,
+          label: '480p SD',
+          qualityHeight: 480,
+          type: 'ytdlp',
+          pageTitle: (activeTab.title || 'youtube_video').replace(/\s*-\s*YouTube$/i, ''),
+          size: 0,
+          bandwidth: 0,
+        },
+      ]
+    : detectedItems;
   const container = $('media-list');
 
   if (items.length === 0) return;

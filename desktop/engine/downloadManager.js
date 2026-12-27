@@ -9,6 +9,7 @@ const SpeedLimiter = require('./speedLimiter');
 const { DirectDownloader } = require('./directDownloader');
 const HlsDownloader = require('./hlsDownloader');
 const DashDownloader = require('./dashDownloader');
+const { YtDlpDownloader, isYouTubeUrl } = require('./ytDlpDownloader');
 const { detectCategory } = require('./store');
 
 function sanitizeFilename(name) {
@@ -19,9 +20,10 @@ function sanitizeFilename(name) {
 }
 
 function detectMediaTypeFromUrl(rawUrl = '', explicitType = '') {
-  if (explicitType === 'hls' || explicitType === 'dash' || explicitType === 'direct') {
+  if (explicitType === 'ytdlp' || explicitType === 'hls' || explicitType === 'dash' || explicitType === 'direct') {
     return explicitType;
   }
+  if (isYouTubeUrl(rawUrl)) return 'ytdlp';
   const lower = String(rawUrl).toLowerCase();
   if (/\.m3u8(\?|#|$)/i.test(lower) || lower.includes('m3u8')) return 'hls';
   if (/\.mpd(\?|#|$)/i.test(lower) || lower.includes('.mpd')) return 'dash';
@@ -301,7 +303,9 @@ class DownloadManager extends EventEmitter {
     };
 
     let worker;
-    if (item.mediaType === 'hls') {
+    if (item.mediaType === 'ytdlp') {
+      worker = new YtDlpDownloader(commonOpts);
+    } else if (item.mediaType === 'hls') {
       worker = new HlsDownloader(commonOpts);
     } else if (item.mediaType === 'dash') {
       worker = new DashDownloader(commonOpts);
