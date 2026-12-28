@@ -1,6 +1,6 @@
 {
   "name": "streamdm",
-  "version": "1.0.0",
+  "version": "1.0.6",
   "description": "Cross-platform IDM-like Download Manager for Windows and Linux with embedded video player extension",
   "license": "MIT",
   "author": {

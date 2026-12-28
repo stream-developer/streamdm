@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BASE_URL="https://github.com/cinitechshop/streamdm/releases/latest/download"
-RELEASES_URL="https://github.com/cinitechshop/streamdm/releases/latest"
+BASE_URL="https://github.com/stream-developer/streamdm/releases/latest/download"
+RELEASES_URL="https://github.com/stream-developer/streamdm/releases/latest"
 EXT_URL="${BASE_URL}/StreamDM-Extensions.zip"
 MODE="auto"
 
@@ -80,7 +80,7 @@ install_appimage() {
   local bin_dir="$HOME/.local/bin"
   local app_dir="$HOME/.local/share/applications"
   local appimage_path="$bin_dir/StreamDM.AppImage"
-  local url="${BASE_URL}/StreamDM-1.0.0-x86_64.AppImage"
+  local url="${BASE_URL}/StreamDM-1.0.6-x86_64.AppImage"
 
   mkdir -p "$bin_dir" "$app_dir"
   echo "[1/3] Descargando StreamDM AppImage portable..."
@@ -108,8 +108,8 @@ EOF
 }
 
 install_deb() {
-  local tmp_deb="/tmp/StreamDM-1.0.0-amd64.deb"
-  local url="${BASE_URL}/StreamDM-1.0.0-amd64.deb"
+  local tmp_deb="/tmp/StreamDM-1.0.6-amd64.deb"
+  local url="${BASE_URL}/StreamDM-1.0.6-amd64.deb"
 
   echo "[1/2] Descargando paquete .deb..."
   download_file "$url" "$tmp_deb"
@@ -135,8 +135,8 @@ install_deb() {
 }
 
 install_rpm() {
-  local tmp_rpm="/tmp/StreamDM-1.0.0-x86_64.rpm"
-  local url="${BASE_URL}/StreamDM-1.0.0-x86_64.rpm"
+  local tmp_rpm="/tmp/StreamDM-1.0.6-x86_64.rpm"
+  local url="${BASE_URL}/StreamDM-1.0.6-x86_64.rpm"
 
   echo "[1/2] Descargando paquete .rpm..."
   download_file "$url" "$tmp_rpm"

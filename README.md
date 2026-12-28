@@ -12,19 +12,32 @@ Descarga directamente el ejecutable o paquete para tu sistema operativo **(no ne
 
 | Sistema operativo | Formato | Descarga directa |
 | --- | --- | --- |
-| **Windows 10 / 11** (`32` y `64` bits) | Instalador universal `.exe` (`NSIS`) | [Descargar StreamDM-Setup-1.0.0-Win10-Win11-x86-x64.exe](https://github.com/cinitechshop/streamdm/releases/latest/download/StreamDM-Setup-1.0.0-Win10-Win11-x86-x64.exe) |
-| **Linux** (Ubuntu, Debian, Mint, Pop!_OS) | Paquete `.deb` (`amd64`) | [Descargar StreamDM-1.0.0-amd64.deb](https://github.com/cinitechshop/streamdm/releases/latest/download/StreamDM-1.0.0-amd64.deb) |
-| **Linux** (Portable universal, cualquier distro) | `.AppImage` (`x86_64`) | [Descargar StreamDM-1.0.0-x86_64.AppImage](https://github.com/cinitechshop/streamdm/releases/latest/download/StreamDM-1.0.0-x86_64.AppImage) |
-| **Linux** (Fedora, RHEL, openSUSE) | Paquete `.rpm` (`x86_64`) | [Descargar StreamDM-1.0.0-x86_64.rpm](https://github.com/cinitechshop/streamdm/releases/latest/download/StreamDM-1.0.0-x86_64.rpm) |
-| **Extensiones de navegador** (Chrome / Edge / Brave / Opera / Firefox) | Paquete `.zip` | [Descargar StreamDM-Extensions.zip](https://github.com/cinitechshop/streamdm/releases/latest/download/StreamDM-Extensions.zip) |
+| **Windows 10 / 11** (`32` y `64` bits) | Instalador universal `.exe` (`NSIS`) | [Descargar StreamDM-Setup-1.0.6-Win10-Win11-x86-x64.exe](https://github.com/stream-developer/streamdm/releases/latest/download/StreamDM-Setup-1.0.6-Win10-Win11-x86-x64.exe) |
+| **Linux** (Ubuntu, Debian, Mint, Pop!_OS) | Paquete `.deb` (`amd64`) | [Descargar StreamDM-1.0.6-amd64.deb](https://github.com/stream-developer/streamdm/releases/latest/download/StreamDM-1.0.6-amd64.deb) |
+| **Linux** (Portable universal, cualquier distro) | `.AppImage` (`x86_64`) | [Descargar StreamDM-1.0.6-x86_64.AppImage](https://github.com/stream-developer/streamdm/releases/latest/download/StreamDM-1.0.6-x86_64.AppImage) |
+| **Linux** (Fedora, RHEL, openSUSE) | Paquete `.rpm` (`x86_64`) | [Descargar StreamDM-1.0.6-x86_64.rpm](https://github.com/stream-developer/streamdm/releases/latest/download/StreamDM-1.0.6-x86_64.rpm) |
+| **Extensiones de navegador** (Chrome / Edge / Brave / Opera / Firefox) | Paquete `.zip` | [Descargar StreamDM-Extensions.zip](https://github.com/stream-developer/streamdm/releases/latest/download/StreamDM-Extensions.zip) |
 
-Ver todos los lanzamientos: **[Releases de StreamDM](https://github.com/cinitechshop/streamdm/releases/latest)**
+Ver todos los lanzamientos: **[Releases de StreamDM](https://github.com/stream-developer/streamdm/releases/latest)**
 
 > [!NOTE]
 > El botón verde **Code → Download ZIP** de GitHub solo descarga el código fuente porque GitHub prohíbe alojar archivos mayores a 100 MB dentro del repositorio (los instaladores pesan entre 107 MB y 213 MB).
 > Si ya descargaste el ZIP del código fuente y quieres instalar el programa compilado en 1 clic sin usar Node.js:
 > - **En Windows:** haz doble clic en **`Instalar-StreamDM-Windows.bat`** (descarga y abre el `.exe` oficial).
 > - **En Linux:** ejecuta **`bash Instalar-StreamDM-Linux.sh`** (detecta tu distro e instala el `.deb`, `.rpm` o `.AppImage` oficial).
+
+---
+
+## Capturas de pantalla
+
+### Extensión del navegador (calidades detectadas, Copiar enlace limpio y Descargar)
+![Popup de la extensión StreamDM](docs/images/extension-popup.png)
+
+### Carpeta de instalación de la extensión (Chrome / Edge / Brave / Opera / Firefox)
+![Opciones de instalación de la extensión en StreamDM](docs/images/extension-install-settings.png)
+
+### Interfaz de escritorio (descargas completadas)
+![Descarga completada en StreamDM](docs/images/desktop-completed.png)
 
 ---
 
