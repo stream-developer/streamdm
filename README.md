@@ -31,6 +31,8 @@ Ver todos los lanzamientos: **[Releases de StreamDM](https://github.com/cinitech
 ## Características principales
 
 - **Detección en reproductores incrustados (`<iframe>`):** captura streams directos (`.mp4`, `.webm`, `.mkv`), listas **HLS (`.m3u8`, con soporte de cifrado AES-128 y pista de audio separada)** y manifiestos **DASH (`.mpd`)**.
+- **Botón Copiar enlace limpio:** el popup de la extensión incluye un botón **📋 Copiar** junto a cada vídeo detectado que copia únicamente la URL limpia del reproductor/stream al portapapeles (sin JSON ni cabeceras extra).
+- **Soporte para YouTube (`yt-dlp` integrado):** detecta automáticamente enlaces de YouTube (`youtube.com/watch`, `/shorts/`, `/live/`, `youtu.be/` y `music.youtube.com`) en la extensión (mostrando opciones `Mejor calidad`, `1080p Full HD`, `720p HD` y `480p SD`) y al pegar la URL en la app. Gestiona `yt-dlp` automáticamente (descargándolo si no está instalado) y une vídeo + audio en `.mp4` con `FFmpeg`.
 - **Selector de calidades estilo IDM:** botón flotante sobre el reproductor + desplegable numerado de resoluciones + opción **Descargar todo**.
 - **Motor multi-segmento (1–16 conexiones):** descarga paralela por rangos HTTP `Range`, con **pausa y reanudación real** persistida en disco.
 - **Ensamblado sin pérdida con FFmpeg integrado:** une segmentos HLS/DASH en un `.mp4` limpio sin recodificar (`-c copy -movflags +faststart`).
