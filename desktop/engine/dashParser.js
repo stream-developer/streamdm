@@ -153,10 +153,11 @@ function parseDash(xmlText, manifestUrl) {
 
       const repBaseText = extractFirstTagText(repBody, 'BaseURL');
       const repUrl = repBaseText ? resolveDashUrl(repBaseText, asBaseUrl) : null;
+      const effectiveBaseUrl = repUrl || asBaseUrl;
 
-      let segInfo = parseSegmentTemplate(repBody, asBaseUrl, repAttrs, totalDuration);
+      let segInfo = parseSegmentTemplate(repBody, effectiveBaseUrl, repAttrs, totalDuration);
       if (!segInfo) {
-        segInfo = parseSegmentTemplate(asSegmentTemplateBlock, asBaseUrl, repAttrs, totalDuration);
+        segInfo = parseSegmentTemplate(asSegmentTemplateBlock, effectiveBaseUrl, repAttrs, totalDuration);
       }
 
       const bandwidth = Number(repAttrs.bandwidth || 0);

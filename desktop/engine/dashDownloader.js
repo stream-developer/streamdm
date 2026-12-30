@@ -7,6 +7,56 @@ const { parseDash } = require('./dashParser');
 const { DirectDownloader, uniqueOutputPath } = require('./directDownloader');
 const { remuxToMp4 } = require('./ffmpeg');
 
+function isHttp404(err) {
+  return Boolean(err && /\bHTTP 404\b/i.test(err.message || ''));
+}
+
+function isRetryableError(err) {
+  const msg = String((err && err.message) || '');
+  if (/Aborted/i.test(msg)) return false;
+  if (/\bHTTP (401|403|404)\b/i.test(msg)) return false;
+  return true; // retry 408, 429, 5xx, timeouts, ECONNRESET, socket hang up, etc.
+}
+
+function sleepAbortable(ms, signal) {
+  if (!ms || ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) return reject(new Error('Aborted'));
+    const t = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(t);
+      reject(new Error('Aborted'));
+    };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function fetchSegmentWithRetry(url, headers, { signal, maxRetries = 5 } = {}) {
+  let attempt = 0;
+  while (true) {
+    try {
+      return await fetchBuffer(url, headers, { signal });
+    } catch (err) {
+      if (signal && signal.aborted) throw err;
+      attempt += 1;
+      if (!isRetryableError(err) || attempt >= maxRetries) {
+        throw err;
+      }
+      const delayMs = Math.min(8000, 500 * Math.pow(2, attempt - 1));
+      await sleepAbortable(delayMs, signal);
+    }
+  }
+}
+
+async function writeAtomicFile(filePath, buffer) {
+  const tmp = `${filePath}.tmp`;
+  await fsp.writeFile(tmp, buffer);
+  await fsp.rename(tmp, filePath);
+}
+
 class DashDownloader extends EventEmitter {
   constructor(options) {
     super();
@@ -33,50 +83,173 @@ class DashDownloader extends EventEmitter {
     const segDir = path.join(this.tempDir, label);
     fs.mkdirSync(segDir, { recursive: true });
 
-    const parts = [];
-    if (stream.initialization) {
-      const { buffer } = await fetchBuffer(stream.initialization, this.headers, { signal });
-      parts.push(buffer);
-      if (this.onBytes) this.onBytes(buffer.length);
+    const totalSegs = stream.segments.length;
+    const segPaths = new Array(totalSegs);
+    const skippedIndices = new Set();
+
+    let downloadedBytes = 0;
+    let completedCount = 0;
+    let speedBytes = 0;
+    let speedWindowStart = Date.now();
+    let currentSpeed = 0;
+    let lastEmit = 0;
+
+    // 1. Download or reuse initialization segment
+    const initFile = stream.initialization ? path.join(segDir, 'init.m4s') : null;
+    if (initFile) {
+      if (fs.existsSync(initFile) && fs.statSync(initFile).size > 0) {
+        downloadedBytes += fs.statSync(initFile).size;
+      } else {
+        const { buffer } = await fetchSegmentWithRetry(stream.initialization, this.headers, {
+          signal,
+          maxRetries: this.maxRetries,
+        });
+        await writeAtomicFile(initFile, buffer);
+        downloadedBytes += buffer.length;
+        if (this.onBytes) this.onBytes(buffer.length);
+      }
     }
 
-    let totalBytes = parts.reduce((a, b) => a + b.length, 0);
+    // 2. Check which segments are already cached on disk (real pause/resume!)
     let nextIdx = 0;
-    const buffers = new Array(stream.segments.length);
-    const workers = Math.min(this.connections, Math.max(1, stream.segments.length));
+    const workerCount = Math.min(this.connections, Math.max(1, totalSegs));
+    const laneProgress = Array.from({ length: workerCount }, (_, i) => ({
+      id: i + 1,
+      size: Math.max(1, Math.ceil(totalSegs / workerCount)),
+      downloaded: 0,
+      status: 'En espera',
+    }));
 
-    const runWorker = async () => {
-      while (!signal.aborted && !this.paused && !this.cancelled) {
-        const idx = nextIdx++;
-        if (idx >= stream.segments.length) return;
-        const seg = stream.segments[idx];
-        const { buffer } = await fetchBuffer(seg.url, this.headers, { signal });
-        if (this.itemLimiter) await this.itemLimiter.consume(buffer.length, signal);
-        if (this.globalLimiter) await this.globalLimiter.consume(buffer.length, signal);
-        buffers[idx] = buffer;
-        totalBytes += buffer.length;
-        if (this.onBytes) this.onBytes(buffer.length);
-        this.emit('progress', {
-          downloaded: totalBytes,
-          totalSize: 0,
-          speed: 0,
-          eta: 0,
-          resumeSupported: false,
-          phase: `${label} ${idx + 1}/${stream.segments.length}`,
-          segments: [],
-        });
+    const preExisting = new Set();
+    for (let i = 0; i < totalSegs; i++) {
+      const segFile = path.join(segDir, `seg_${String(i).padStart(6, '0')}.m4s`);
+      segPaths[i] = segFile;
+      if (fs.existsSync(segFile)) {
+        const st = fs.statSync(segFile);
+        if (st.size > 0) {
+          preExisting.add(i);
+          downloadedBytes += st.size;
+          completedCount += 1;
+        }
       }
+    }
+
+    const emitProgress = (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastEmit < 150) return;
+      lastEmit = now;
+
+      const elapsed = (now - speedWindowStart) / 1000;
+      if (elapsed >= 0.4) {
+        currentSpeed = Math.round(speedBytes / elapsed);
+        speedBytes = 0;
+        speedWindowStart = now;
+      }
+
+      const avgSegBytes = completedCount > 0 ? downloadedBytes / completedCount : 0;
+      const estimatedTotal = avgSegBytes > 0 ? Math.round(avgSegBytes * totalSegs) : 0;
+      const remBytes = estimatedTotal > downloadedBytes ? estimatedTotal - downloadedBytes : 0;
+      const eta = currentSpeed > 0 && remBytes > 0 ? Math.ceil(remBytes / currentSpeed) : 0;
+
+      this.emit('progress', {
+        downloaded: downloadedBytes,
+        totalSize: Math.max(downloadedBytes, estimatedTotal),
+        speed: currentSpeed,
+        eta,
+        resumeSupported: true,
+        phase: `${label} ${completedCount}/${totalSegs}`,
+        segments: laneProgress.map((l) => ({ ...l })),
+      });
     };
 
-    await Promise.all(Array.from({ length: workers }, () => runWorker()));
-    if (this.paused || this.cancelled) return null;
+    emitProgress(true);
 
+    // Tolerate trailing phantom 404 on the last 1-3 segments (common MPD duration rounding bug)
+    const tailToleranceStart = Math.max(1, totalSegs - 3);
+
+    const runWorker = async (workerIdx) => {
+      const lane = laneProgress[workerIdx];
+      lane.status = 'Descargando...';
+
+      while (!signal.aborted && !this.paused && !this.cancelled) {
+        const idx = nextIdx++;
+        if (idx >= totalSegs) break;
+        if (preExisting.has(idx)) {
+          lane.downloaded += 1;
+          continue;
+        }
+
+        const seg = stream.segments[idx];
+        const segFile = segPaths[idx];
+
+        try {
+          const { buffer } = await fetchSegmentWithRetry(seg.url, this.headers, {
+            signal,
+            maxRetries: this.maxRetries,
+          });
+          if (this.itemLimiter) await this.itemLimiter.consume(buffer.length, signal);
+          if (this.globalLimiter) await this.globalLimiter.consume(buffer.length, signal);
+
+          await writeAtomicFile(segFile, buffer);
+          downloadedBytes += buffer.length;
+          speedBytes += buffer.length;
+          completedCount += 1;
+          lane.downloaded += 1;
+          if (this.onBytes) this.onBytes(buffer.length);
+          emitProgress(false);
+        } catch (err) {
+          if (signal.aborted || this.paused || this.cancelled) return;
+          // Skip missing trailing phantom segments (e.g. 556-a1-x3.m4s HTTP 404 from Math.ceil rounding)
+          if (isHttp404(err) && totalSegs >= 5 && idx >= tailToleranceStart) {
+            skippedIndices.add(idx);
+            completedCount += 1;
+            lane.downloaded += 1;
+            emitProgress(true);
+            continue;
+          }
+          throw err;
+        }
+      }
+
+      lane.status = this.paused ? 'Pausado' : 'Completado';
+    };
+
+    await Promise.all(Array.from({ length: workerCount }, (_, i) => runWorker(i)));
+    if (this.paused || this.cancelled || signal.aborted) return null;
+
+    // 3. Stream-concatenate segments from disk into final track file (low RAM usage)
     const ws = fs.createWriteStream(destFile);
-    for (const buf of [...parts, ...buffers]) {
-      if (!buf) continue;
-      await new Promise((resolve, reject) => ws.write(buf, (e) => (e ? reject(e) : resolve())));
+    const appendFile = (src) =>
+      new Promise((resolve, reject) => {
+        const rs = fs.createReadStream(src);
+        rs.on('error', reject);
+        ws.once('error', reject);
+        rs.on('end', resolve);
+        rs.pipe(ws, { end: false });
+      });
+
+    try {
+      if (initFile && fs.existsSync(initFile)) {
+        await appendFile(initFile);
+      }
+      for (let i = 0; i < totalSegs; i++) {
+        if (skippedIndices.has(i)) continue;
+        const segFile = segPaths[i];
+        if (segFile && fs.existsSync(segFile)) {
+          await appendFile(segFile);
+        }
+      }
+      await new Promise((resolve, reject) => {
+        ws.once('error', reject);
+        ws.end(resolve);
+      });
+    } catch (err) {
+      try { ws.destroy(); } catch {}
+      throw err;
     }
-    await new Promise((resolve) => ws.end(resolve));
+
+    emitProgress(true);
+    this._lastBytes = (this._lastBytes || 0) + downloadedBytes;
     return destFile;
   }
 
@@ -92,7 +265,6 @@ class DashDownloader extends EventEmitter {
     let videoStream = null;
     let audioStream = null;
 
-    // If caller already passed direct video baseUrl (or mpdUrl), handle both
     if (this.url.toLowerCase().includes('.mpd')) {
       const { text, finalUrl } = await fetchText(this.url, this.headers, { signal });
       const parsed = parseDash(text, finalUrl);
@@ -178,6 +350,16 @@ class DashDownloader extends EventEmitter {
       finalOut = `${finalOut.replace(/\.[^.]+$/, '')}.mp4`;
     }
     finalOut = await uniqueOutputPath(finalOut);
+
+    this.emit('progress', {
+      downloaded: this._lastBytes || 0,
+      totalSize: this._lastBytes || 0,
+      speed: 0,
+      eta: 0,
+      resumeSupported: true,
+      phase: 'Uniendo vídeo y audio (FFmpeg)...',
+      segments: [],
+    });
 
     await remuxToMp4({
       inputPath: finalVideoPath,

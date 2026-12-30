@@ -367,3 +367,78 @@ test('BridgeServer /api/ping, /api/probe, /api/downloads and quota limit enforce
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('DashDownloader tolerates trailing phantom 404 audio segment and retries transient 503', async () => {
+  const tmpDir = makeTempDir('streamdm_dash_tail404_');
+  const ffmpeg = resolveFfmpegPath();
+
+  const videoMp4 = path.join(tmpDir, 'v.mp4');
+  const audioM4a = path.join(tmpDir, 'a.m4a');
+  assert.equal(
+    spawnSync(ffmpeg, ['-y', '-f', 'lavfi', '-i', 'color=c=blue:s=320x240:d=1', '-t', '1', '-c:v', 'mpeg4', videoMp4], { windowsHide: true }).status,
+    0
+  );
+  assert.equal(
+    spawnSync(ffmpeg, ['-y', '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-t', '1', '-c:a', 'aac', audioM4a], { windowsHide: true }).status,
+    0
+  );
+
+  const vBuf = fs.readFileSync(videoMp4);
+  const aBuf = fs.readFileSync(audioM4a);
+  let transient503Count = 0;
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/manifest.mpd') {
+      res.writeHead(200, { 'Content-Type': 'application/dash+xml' });
+      res.end(`<MPD mediaPresentationDuration="PT5S"><Period>
+        <AdaptationSet mimeType="video/mp4"><Representation id="v1" width="320" height="240" bandwidth="500000"><BaseURL>/v.mp4</BaseURL></Representation></AdaptationSet>
+        <AdaptationSet mimeType="audio/mp4">
+          <SegmentTemplate timescale="1" duration="1" startNumber="1" initialization="/a_init.m4s" media="/a_$Number$.m4s"/>
+          <Representation id="a1" bandwidth="64000"/>
+        </AdaptationSet>
+      </Period></MPD>`);
+    } else if (req.url === '/v.mp4') {
+      res.writeHead(200, { 'Content-Length': vBuf.length });
+      res.end(vBuf);
+    } else if (req.url === '/a_init.m4s') {
+      res.writeHead(200, { 'Content-Length': aBuf.length });
+      res.end(aBuf);
+    } else if (req.url === '/a_2.m4s' && transient503Count < 1) {
+      transient503Count++;
+      res.writeHead(503);
+      res.end('Service Unavailable');
+    } else if (req.url === '/a_5.m4s') {
+      res.writeHead(404);
+      res.end('Not Found');
+    } else if (/^\/a_[1-4]\.m4s$/.test(req.url)) {
+      res.writeHead(200, { 'Content-Length': 0 });
+      res.end();
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+
+  try {
+    const outPath = path.join(tmpDir, 'out_tail.mp4');
+    const dash = new DashDownloader({
+      id: 'dash_tail_404',
+      url: `http://127.0.0.1:${port}/manifest.mpd`,
+      outputPath: outPath,
+      tempDir: path.join(tmpDir, 'work'),
+      connections: 2,
+      maxRetries: 3,
+    });
+    const res = await dash.start();
+    assert.equal(res.status, 'completed');
+    assert.equal(transient503Count, 1);
+    assert.ok(fs.existsSync(res.outputPath));
+    assert.equal(fs.readFileSync(res.outputPath).subarray(4, 8).toString('ascii'), 'ftyp');
+  } finally {
+    await new Promise((r) => server.close(r));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
